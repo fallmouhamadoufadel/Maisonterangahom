@@ -1,0 +1,6 @@
+{
+  "name": "Maison Teranga",
+  "description": "Boutique en ligne sénégalaise de décoration, maison, cuisine, confort et accessoires. Des pièces durables entre 5 000 et 25 000 FCFA, livrées à Dakar, Thiès et partout au Sénégal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

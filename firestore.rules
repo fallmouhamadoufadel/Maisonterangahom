@@ -1,0 +1,211 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn()
+        && 'email_verified' in request.auth.token
+        && request.auth.token.email_verified == true;
+    }
+
+    function isPhoneVerified() {
+      return isSignedIn()
+        && 'firebase' in request.auth.token
+        && 'sign_in_provider' in request.auth.token.firebase
+        && request.auth.token.firebase.sign_in_provider == 'phone'
+        && 'phone_number' in request.auth.token
+        && request.auth.token.phone_number is string
+        && request.auth.token.phone_number.size() >= 7;
+    }
+
+    function isVerifiedAccount() {
+      return isEmailVerified() || isPhoneVerified();
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        ('email' in request.auth.token && request.auth.token.email == 'fallmouhamadoufadel8@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'phone', 'city', 'address', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'city', 'address', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() <= 150
+        && data.phone is string && data.phone.size() <= 30
+        && data.city is string && data.city in ['Dakar', 'Thiès', 'Saint-Louis', 'Saly / Mbour', 'Autre région']
+        && data.address is string && data.address.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data) {
+      return data.keys().hasAll(['userId', 'productId', 'addedAt'])
+        && data.keys().hasOnly(['userId', 'productId', 'addedAt'])
+        && isValidId(data.userId)
+        && isValidId(data.productId)
+        && data.productId.size() <= 64
+        && data.addedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderRef', 'userId', 'customerName', 'customerPhone',
+          'zone', 'address', 'paymentMethod', 'status',
+          'itemsPreview', 'itemCount', 'subtotalFcfa', 'deliveryFeeFcfa',
+          'totalFcfa', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderRef', 'userId', 'customerName', 'customerPhone',
+          'zone', 'address', 'paymentMethod', 'status',
+          'itemsPreview', 'itemCount', 'subtotalFcfa', 'deliveryFeeFcfa',
+          'totalFcfa', 'createdAt', 'updatedAt'
+        ])
+        && data.orderRef is string && data.orderRef.size() <= 20 && data.orderRef.matches('^MT-[0-9]{4,8}$')
+        && isValidId(data.userId)
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100
+        && data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 30
+        && data.zone is string && data.zone in ['Dakar', 'Thiès', 'Autres régions']
+        && data.address is string && data.address.size() >= 3 && data.address.size() <= 240
+        && data.paymentMethod is string && data.paymentMethod in ['cod', 'wave_config', 'orange_money_config']
+        && data.status is string && data.status in ['En attente', 'Confirmée', 'En préparation', 'En cours de livraison', 'Livrée', 'Annulée']
+        && data.itemsPreview is string && data.itemsPreview.size() >= 2 && data.itemsPreview.size() <= 600
+        && data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 99
+        && data.subtotalFcfa is number && data.subtotalFcfa >= 1000 && data.subtotalFcfa <= 10000000
+        && data.deliveryFeeFcfa is number && data.deliveryFeeFcfa >= 0 && data.deliveryFeeFcfa <= 100000
+        && data.totalFcfa is number && data.totalFcfa == data.subtotalFcfa + data.deliveryFeeFcfa
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNewsletter(data) {
+      return data.keys().hasAll(['uid', 'email', 'subscribedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'subscribedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 150
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.subscribedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedAccount()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedAccount()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'city', 'address', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /favorites/{productId} {
+        allow get: if isValidId(userId) && isValidId(productId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isVerifiedAccount()
+          && isValidId(userId)
+          && isValidId(productId)
+          && isOwner(userId)
+          && isValidFavorite(incoming())
+          && incoming().userId == request.auth.uid
+          && incoming().productId == productId
+          && incoming().addedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(productId) && (isOwner(userId) || isAdmin());
+        allow update: if false;
+      }
+    }
+
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedAccount()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'En attente'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedAccount()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().userId == existing().userId
+        && incoming().orderRef == existing().orderRef
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (
+            existing().userId == request.auth.uid
+            && existing().status == 'En attente'
+            && incoming().status == 'Annulée'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    match /newsletter/{subId} {
+      allow get: if isValidId(subId) && (isOwner(subId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedAccount()
+        && isValidId(subId)
+        && isOwner(subId)
+        && isValidNewsletter(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().subscribedAt == request.time;
+      allow update: if isVerifiedAccount()
+        && isValidId(subId)
+        && isOwner(subId)
+        && isValidNewsletter(incoming())
+        && incoming().uid == existing().uid
+        && incoming().subscribedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'subscribedAt']);
+      allow delete: if isValidId(subId) && (isOwner(subId) || isAdmin());
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+  }
+}

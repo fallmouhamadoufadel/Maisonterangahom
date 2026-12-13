@@ -1,0 +1,200 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil client Maison Teranga avec coordonnées de livraison au Sénégal.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Identifiant Firebase Auth de l'utilisateur.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nom complet du client.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "description": "Adresse email du client (optionnelle si connexion par téléphone).",
+          "maxLength": 150
+        },
+        "phone": {
+          "type": "string",
+          "description": "Numéro de téléphone sénégalais (+221).",
+          "maxLength": 30
+        },
+        "city": {
+          "type": "string",
+          "enum": ["Dakar", "Thiès", "Saint-Louis", "Saly / Mbour", "Autre région"],
+          "description": "Ville ou zone de livraison préférée."
+        },
+        "address": {
+          "type": "string",
+          "description": "Quartier et indications de livraison.",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "phone", "city", "address", "createdAt", "updatedAt"]
+    },
+    "FavoriteItem": {
+      "title": "FavoriteItem",
+      "description": "Article sauvegardé dans la liste d'envies d'un client.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "productId", "addedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Commande client passée sur Maison Teranga avec suivi de livraison.",
+      "type": "object",
+      "properties": {
+        "orderRef": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^MT-[0-9]{4,8}$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 30
+        },
+        "zone": {
+          "type": "string",
+          "enum": ["Dakar", "Thiès", "Autres régions"]
+        },
+        "address": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 240
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["cod", "wave_config", "orange_money_config"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["En attente", "Confirmée", "En préparation", "En cours de livraison", "Livrée", "Annulée"]
+        },
+        "itemsPreview": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 600
+        },
+        "itemCount": {
+          "type": "number"
+        },
+        "subtotalFcfa": {
+          "type": "number"
+        },
+        "deliveryFeeFcfa": {
+          "type": "number"
+        },
+        "totalFcfa": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderRef",
+        "userId",
+        "customerName",
+        "customerPhone",
+        "zone",
+        "address",
+        "paymentMethod",
+        "status",
+        "itemsPreview",
+        "itemCount",
+        "subtotalFcfa",
+        "deliveryFeeFcfa",
+        "totalFcfa",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NewsletterSubscription": {
+      "title": "NewsletterSubscription",
+      "description": "Inscription à la lettre d'information Maison Teranga.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 150
+        },
+        "subscribedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "subscribedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil privé du client authentifié et coordonnées de livraison."
+    },
+    "/users/{userId}/favorites/{productId}": {
+      "schema": { "$ref": "#/entities/FavoriteItem" },
+      "description": "Articles favoris enregistrés par le client."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Commandes enregistrées pour le suivi dans le compte client."
+    },
+    "/newsletter/{subId}": {
+      "schema": { "$ref": "#/entities/NewsletterSubscription" },
+      "description": "Inscriptions newsletter liées à l'utilisateur authentifié."
+    }
+  }
+}
